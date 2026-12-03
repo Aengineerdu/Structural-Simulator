@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StructLab — Undergraduate Structural Mechanics Simulator (2D &amp; 3D)</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- TOP NAVIGATION BAR -->
+  <header class="topbar">
+    <div class="brand" id="btn-go-welcome" title="Return to Welcome &amp; Equations">
+      <div class="brand-icon">
+        <svg viewBox="0 0 28 28" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+          <polygon points="3,22 14,5 25,22" />
+          <line x1="14" y1="5" x2="14" y2="22" />
+          <line x1="8.5" y1="13.5" x2="19.5" y2="13.5" />
+        </svg>
+      </div>
+      <div>
+        <div class="brand-title">StructLab</div>
+        <div class="brand-sub">2D &amp; 3D Structural Mechanics</div>
+      </div>
+    </div>
+
+    <nav class="structure-tabs" id="structure-tabs" aria-label="Structure Type">
+      <button class="tab-btn active" data-structure="simply-supported">Simply Supported Beam</button>
+      <button class="tab-btn" data-structure="fixed-end">Fixed-End Beam</button>
+      <button class="tab-btn" data-structure="plate">Flat Plate</button>
+      <button class="tab-btn" data-structure="truss">Truss</button>
+    </nav>
+
+    <div class="topbar-actions">
+      <div class="segmented" id="mode-toggle" title="Switch between Static Loading and Dynamic Modal Analysis">
+        <button class="seg-btn active" data-mode="static">Static</button>
+        <button class="seg-btn" data-mode="modal">Dynamic / Modal</button>
+      </div>
+
+      <div class="segmented" id="view-toggle" title="Switch between 2D Engineering View and 3D Structural View">
+        <button class="seg-btn" data-view="2d">2D</button>
+        <button class="seg-btn active" data-view="3d">3D</button>
+      </div>
+
+      <div class="segmented" id="unit-toggle" title="Toggle SI Metric and US Customary Units">
+        <button class="seg-btn active" data-unit="SI">SI</button>
+        <button class="seg-btn" data-unit="US">US</button>
+      </div>
+
+      <button class="nav-pill" id="btn-welcome-toggle">Welcome &amp; Equations</button>
+    </div>
+  </header>
+
+  <!-- ==================== WELCOME & EQUATIONS VIEW ==================== -->
+  <main id="welcome-view" class="welcome-view">
+    <div class="welcome-container">
+      <!-- Educational Disclaimer Banner -->
+      <div class="disclaimer-banner" role="alert">
+        <div class="disclaimer-icon">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+            <line x1="12" y1="9" x2="12" y2="13" />
+            <line x1="12" y1="17" x2="12.01" y2="17" />
+          </svg>
+        </div>
+        <div>
+          <strong>Educational Use Only — Unverified Software:</strong>
+          This simulator is designed strictly for undergraduate instruction and interactive visualization of structural mechanics concepts.
+          <strong>It has not been formally verified or validated</strong> and must <em>not</em> be used for professional structural design,
+          engineering certification, safety-critical calculations, or construction.
+        </div>
+      </div>
+
+      <!-- Hero Section -->
+      <section class="hero">
+        <div class="hero-copy">
+          <div class="badge">Undergraduate Mechanics of Materials &amp; Structural Dynamics</div>
+          <h1>Interactive 2D &amp; 3D Stress and Dynamic Deflection Simulator</h1>
+          <p>
+            Explore how geometry, cross-section thickness, boundary conditions, and material properties govern internal
+            stresses, static deflections, shear &amp; bending moment diagrams, and natural vibration mode shapes across
+            beams, flat plates, and 2D/3D trusses.
+          </p>
+          <div class="hero-actions">
+            <button class="btn-primary" id="btn-launch-sim">Launch Interactive Simulator &rarr;</button>
+            <button class="btn-secondary" id="btn-launch-modal">Explore Dynamic Mode Shapes</button>
+          </div>
+        </div>
+
+        <div class="quick-cards">
+          <button class="quick-card" data-launch="simply-supported" data-view="3d">
+            <span class="qc-tag">Beam &bull; Pin–Roller</span>
+            <strong>Simply Supported Beam</strong>
+            <span>Point load, UDL, applied moment, V/M diagrams &amp; sine mode shapes.</span>
+          </button>
+          <button class="quick-card" data-launch="fixed-end" data-view="3d">
+            <span class="qc-tag">Beam &bull; Cantilever / Fixed–Fixed</span>
+            <strong>Fixed-End Beam</strong>
+            <span>Compare clamped vs. cantilever stiffness, root bending stress &amp; natural modes.</span>
+          </button>
+          <button class="quick-card" data-launch="plate" data-view="3d">
+            <span class="qc-tag">2D Surface &bull; SSSS / CCCC</span>
+            <strong>Flat Plate</strong>
+            <span>Biaxial bending stress, von Mises contour map, and 2D (m, n) vibration modes.</span>
+          </button>
+          <button class="quick-card" data-launch="truss" data-view="3d">
+            <span class="qc-tag">FEA &bull; 2D &amp; 3D Space Truss</span>
+            <strong>Pratt, Warren &amp; Space Truss</strong>
+            <span>Direct Stiffness Method axial tension/compression &amp; eigenmode animation.</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Governing Equations Section -->
+      <section class="equations-section">
+        <div class="section-header">
+          <h2>Governing Equations &amp; Theoretical Basis</h2>
+          <p>All models assume linear-elastic, homogeneous, isotropic materials and small-deflection theory.</p>
+        </div>
+
+        <div class="eq-grid">
+          <!-- Card 1: Euler-Bernoulli Beams -->
+          <article class="eq-card">
+            <div class="eq-card-head">
+              <span class="eq-num">01</span>
+              <h3>Euler–Bernoulli Beam Theory</h3>
+            </div>
+            <p class="eq-desc">Relates transverse deflection <em>w(x)</em>, flexural rigidity <em>EI</em>, and distributed load <em>q(x)</em>:</p>
+            <div class="math-block">
+              EI <span class="frac"><span class="num">d<sup>4</sup>w</span><span class="den">dx<sup>4</sup></span></span> = q(x), &nbsp;&nbsp;
+              M(x) = &minus;EI <span class="frac"><span class="num">d<sup>2</sup>w</span><span class="den">dx<sup>2</sup></span></span>, &nbsp;&nbsp;
+              V(x) = <span class="frac"><span class="num">dM</span><span class="den">dx</span></span>
+            </div>
+            <div class="math-block">
+              &sigma;<sub>x</sub>(x, y) = &minus;<span class="frac"><span class="num">M(x) &middot; y</span><span class="den">I</span></span>, &nbsp;&nbsp;
+              &tau;<sub>xy</sub> = <span class="frac"><span class="num">V(x) &middot; Q</span><span class="den">I &middot; b</span></span>
+            </div>
+            <p class="eq-desc">Reference maximum static deflections (uniform load <em>w</em> or mid/tip point load <em>P</em>):</p>
+            <ul class="eq-list">
+              <li><strong>Simply Supported:</strong> &delta;<sub>P,mid</sub> = PL<sup>3</sup> / (48EI), &nbsp; &delta;<sub>w</sub> = 5wL<sup>4</sup> / (384EI)</li>
+              <li><strong>Cantilever (Fixed–Free):</strong> &delta;<sub>P,tip</sub> = PL<sup>3</sup> / (3EI), &nbsp; &delta;<sub>w</sub> = wL<sup>4</sup> / (8EI)</li>
+              <li><strong>Fixed–Fixed:</strong> &delta;<sub>P,mid</sub> = PL<sup>3</sup> / (192EI), &nbsp; &delta;<sub>w</sub> = wL<sup>4</sup> / (384EI)</li>
+            </ul>
+            <p class="eq-desc">Natural frequencies of transverse vibration (mode <em>n</em>):</p>
+            <div class="math-block">
+              f<sub>n</sub> = <span class="frac"><span class="num">&lambda;<sub>n</sub><sup>2</sup></span><span class="den">2&pi; L<sup>2</sup></span></span>
+              &radic;<span class="sqrt"><span class="frac"><span class="num">E I</span><span class="den">&rho; A</span></span></span>
+            </div>
+            <div class="eq-footnote">
+              &lambda;<sub>1..3</sub>: Simply Supported (&pi;, 2&pi;, 3&pi;); Cantilever (1.875, 4.694, 7.855); Fixed–Fixed (4.730, 7.853, 10.996).
+            </div>
+          </article>
+
+          <!-- Card 2: Kirchhoff-Love Flat Plate -->
+          <article class="eq-card">
+            <div class="eq-card-head">
+              <span class="eq-num">02</span>
+              <h3>Kirchhoff–Love Thin Plate Theory</h3>
+            </div>
+            <p class="eq-desc">Biharmonic governing equation for a thin rectangular plate (<em>a &times; b</em>, thickness <em>t</em>):</p>
+            <div class="math-block">
+              D &nabla;<sup>4</sup>w = D (<span class="frac"><span class="num">&part;<sup>4</sup>w</span><span class="den">&part;x<sup>4</sup></span></span> + 2<span class="frac"><span class="num">&part;<sup>4</sup>w</span><span class="den">&part;x<sup>2</sup>&part;y<sup>2</sup></span></span> + <span class="frac"><span class="num">&part;<sup>4</sup>w</span><span class="den">&part;y<sup>4</sup></span></span>) = q(x, y)
+            </div>
+            <div class="math-block">
+              D = <span class="frac"><span class="num">E t<sup>3</sup></span><span class="den">12(1 &minus; &nu;<sup>2</sup>)</span></span>
+            </div>
+            <p class="eq-desc">Navier double-sine series solution for Simply Supported (SSSS) edges:</p>
+            <div class="math-block">
+              w(x, y) = &Sigma;<sub>m</sub>&Sigma;<sub>n</sub> <span class="frac"><span class="num">q<sub>mn</sub></span><span class="den">&pi;<sup>4</sup>D[(m/a)<sup>2</sup> + (n/b)<sup>2</sup>]<sup>2</sup></span></span> sin(<span class="frac"><span class="num">m&pi;x</span><span class="den">a</span></span>) sin(<span class="frac"><span class="num">n&pi;y</span><span class="den">b</span></span>)
+            </div>
+            <p class="eq-desc">Surface bending stresses (<em>z = &plusmn;t/2</em>) and natural frequencies (SSSS):</p>
+            <div class="math-block">
+              &sigma;<sub>x</sub> = <span class="frac"><span class="num">6 M<sub>x</sub></span><span class="den">t<sup>2</sup></span></span>, &nbsp;
+              &sigma;<sub>y</sub> = <span class="frac"><span class="num">6 M<sub>y</sub></span><span class="den">t<sup>2</sup></span></span>, &nbsp;
+              f<sub>mn</sub> = <span class="frac"><span class="num">&pi;</span><span class="den">2</span></span>[(<span class="frac"><span class="num">m</span><span class="den">a</span></span>)<sup>2</sup> + (<span class="frac"><span class="num">n</span><span class="den">b</span></span>)<sup>2</sup>]&radic;<span class="sqrt"><span class="frac"><span class="num">D</span><span class="den">&rho; t</span></span></span>
+            </div>
+            <div class="eq-footnote">
+              Clamped (CCCC) plates use a Rayleigh–Ritz / clamped-beam eigenfunction product approximation for both static bending and modal shapes.
+            </div>
+          </article>
+
+          <!-- Card 3: Direct Stiffness Method (Truss) -->
+          <article class="eq-card">
+            <div class="eq-card-head">
+              <span class="eq-num">03</span>
+              <h3>Direct Stiffness Method (2D &amp; 3D Trusses)</h3>
+            </div>
+            <p class="eq-desc">Pin-jointed truss members carry purely axial tension or compression. Global equilibrium:</p>
+            <div class="math-block">
+              [K]{u} = {F}, &nbsp;&nbsp;
+              k<sub>e</sub> = <span class="frac"><span class="num">E A</span><span class="den">L<sub>e</sub></span></span>
+              [T]<sup>T</sup>
+              <span class="mat">[ 1 &nbsp;&minus;1 ; &minus;1 &nbsp;1 ]</span>
+              [T]
+            </div>
+            <p class="eq-desc">Member axial force <em>N<sub>e</sub></em>, strain <em>&varepsilon;<sub>e</sub></em>, and axial stress <em>&sigma;<sub>e</sub></em>:</p>
+            <div class="math-block">
+              &varepsilon;<sub>e</sub> = <span class="frac"><span class="num">&Delta;L<sub>e</sub></span><span class="den">L<sub>e</sub></span></span>, &nbsp;&nbsp;
+              &sigma;<sub>e</sub> = E &varepsilon;<sub>e</sub> = <span class="frac"><span class="num">N<sub>e</sub></span><span class="den">A</span></span>
+            </div>
+            <p class="eq-desc">Undamped free vibration generalized eigenvalue problem (lumped nodal mass matrix <em>[M]</em>):</p>
+            <div class="math-block">
+              ([K] &minus; &omega;<sub>n</sub><sup>2</sup> [M]) {&phi;<sub>n</sub>} = {0}, &nbsp;&nbsp;
+              f<sub>n</sub> = <span class="frac"><span class="num">&omega;<sub>n</sub></span><span class="den">2&pi;</span></span>
+            </div>
+            <div class="eq-footnote">
+              Positive axial stress (+&sigma;) indicates Tension (red); negative (&minus;&sigma;) indicates Compression (blue).
+            </div>
+          </article>
+
+          <!-- Card 4: Stress, Failure & Assumptions -->
+          <article class="eq-card">
+            <div class="eq-card-head">
+              <span class="eq-num">04</span>
+              <h3>Failure Criteria &amp; Modeling Assumptions</h3>
+            </div>
+            <p class="eq-desc">Plane-stress von Mises equivalent stress and static Factor of Safety (SF):</p>
+            <div class="math-block">
+              &sigma;<sub>vm</sub> = &radic;<span class="sqrt">&sigma;<sub>x</sub><sup>2</sup> &minus; &sigma;<sub>x</sub>&sigma;<sub>y</sub> + &sigma;<sub>y</sub><sup>2</sup> + 3&tau;<sub>xy</sub><sup>2</sup></span>
+            </div>
+            <div class="math-block">
+              SF = <span class="frac"><span class="num">&sigma;<sub>yield</sub></span><span class="den">&sigma;<sub>max</sub></span></span>
+            </div>
+            <ul class="eq-list">
+              <li><strong>Small Deflections:</strong> Deformations are visually scaled by an adjustable exaggeration factor for clarity; geometric nonlinearity and buckling are not modeled.</li>
+              <li><strong>Linear Elasticity:</strong> Stress–strain remains proportional (&sigma; = E&varepsilon;) even when SF &lt; 1.0 (a yield warning is displayed instead of plasticity).</li>
+              <li><strong>Modal Amplitudes:</strong> Natural mode shapes {&phi;<sub>n</sub>} have arbitrary normalized amplitude; dynamic stresses shown in modal view are relative.</li>
+            </ul>
+          </article>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- ==================== SIMULATOR WORKSPACE ==================== -->
+  <div id="simulator-view" class="simulator-view hidden">
+    <!-- LEFT SIDEBAR: PARAMETERS -->
+    <aside class="sidebar">
+      <!-- Structure Configuration -->
+      <section class="panel" id="panel-config">
+        <div class="panel-title">Configuration</div>
+        <div id="config-controls" class="control-stack"></div>
+      </section>
+
+      <!-- Geometry & Thickness -->
+      <section class="panel" id="panel-geometry">
+        <div class="panel-title">Dimensions &amp; Thickness</div>
+        <div id="geometry-controls" class="control-stack"></div>
+        <div id="section-props" class="props-mini"></div>
+      </section>
+
+      <!-- Material Selection -->
+      <section class="panel" id="panel-material">
+        <div class="panel-title">Material</div>
+        <div class="control-row">
+          <label for="material-select">Preset</label>
+          <select id="material-select"></select>
+        </div>
+        <div id="material-props-readout" class="props-mini"></div>
+        <div id="custom-material-controls" class="control-stack hidden"></div>
+      </section>
+
+      <!-- Loading OR Dynamic Modal Controls -->
+      <section class="panel" id="panel-loading">
+        <div class="panel-title" id="loading-panel-title">Applied Loading</div>
+        <div id="loading-controls" class="control-stack"></div>
+      </section>
+
+      <!-- Display Options -->
+      <section class="panel" id="panel-display">
+        <div class="panel-title">Visualization</div>
+        <div class="control-stack">
+          <div class="slider-group">
+            <div class="slider-header">
+              <label for="exaggeration-slider">Deflection Scale</label>
+              <span id="exaggeration-val" class="val-pill">1.0&times;</span>
+            </div>
+            <input type="range" id="exaggeration-slider" min="0.1" max="4" step="0.1" value="1.0" />
+          </div>
+          <label class="checkbox-row">
+            <input type="checkbox" id="chk-undeformed" checked />
+            <span>Show Undeformed Ghost</span>
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="chk-stress-colors" checked />
+            <span>Stress Color Map</span>
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="chk-labels" checked />
+            <span>Show Loads, Reactions &amp; Dimensions</span>
+          </label>
+        </div>
+      </section>
+    </aside>
+
+    <!-- MAIN RIGHT COLUMN: VIEWPORT + METRICS + DIAGRAMS -->
+    <div class="workspace-main">
+      <!-- KPI TELEMETRY BAR -->
+      <div class="kpi-bar" id="kpi-bar">
+        <div class="kpi-card">
+          <span class="kpi-label" id="kpi1-label">Max Deflection</span>
+          <span class="kpi-value" id="kpi1-value">—</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label" id="kpi2-label">Max Bending Stress</span>
+          <span class="kpi-value" id="kpi2-value">—</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label" id="kpi3-label">Max Shear Stress</span>
+          <span class="kpi-value" id="kpi3-value">—</span>
+        </div>
+        <div class="kpi-card" id="kpi-sf-card">
+          <span class="kpi-label" id="kpi4-label">Safety Factor</span>
+          <span class="kpi-value" id="kpi4-value">—</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label" id="kpi5-label">Natural Freq f₁</span>
+          <span class="kpi-value" id="kpi5-value">—</span>
+        </div>
+      </div>
+
+      <!-- INTERACTIVE 2D / 3D VIEWPORT -->
+      <div class="viewport-wrap">
+        <canvas id="main-canvas"></canvas>
+
+        <!-- Top-Left Viewport HUD -->
+        <div class="viewport-hud-tl">
+          <div class="hud-title" id="hud-title">Simply Supported Beam (3D)</div>
+          <div class="hud-sub" id="hud-sub">Pin–Roller &bull; Static Analysis</div>
+          <div class="camera-presets" id="camera-presets">
+            <button data-cam="iso" title="Isometric 3D View">Iso</button>
+            <button data-cam="front" title="Front Elevation">Front</button>
+            <button data-cam="top" title="Top Plan View">Top</button>
+            <button data-cam="side" title="Side Profile">Side</button>
+            <button data-cam="reset" title="Reset Camera">Reset</button>
+          </div>
+        </div>
+
+        <!-- Dynamic Playback Pill (visible in Modal Mode) -->
+        <div class="playback-hud hidden" id="playback-hud">
+          <button id="btn-play-pause" class="play-btn" title="Play / Pause Dynamic Oscillation">&#10074;&#10074; Pause</button>
+          <span class="hud-freq" id="hud-mode-badge">Mode 1 &bull; f₁ = 0.00 Hz</span>
+        </div>
+
+        <!-- Right Colorbar Legend -->
+        <div class="colorbar-hud" id="colorbar-hud">
+          <div class="cb-title" id="cb-title">Stress (MPa)</div>
+          <div class="cb-body">
+            <div class="cb-gradient" id="cb-gradient"></div>
+            <div class="cb-ticks">
+              <span id="cb-max">100</span>
+              <span id="cb-mid">50</span>
+              <span id="cb-min">0</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom-Left Hint -->
+        <div class="viewport-hint" id="viewport-hint">
+          Left-drag: Orbit &bull; Right-drag: Pan &bull; Scroll: Zoom
+        </div>
+
+        <!-- Subtle Educational Watermark -->
+        <div class="viewport-disclaimer">Educational Use Only &bull; Unverified</div>
+      </div>
+
+      <!-- BOTTOM ENGINEERING DIAGRAMS PANEL -->
+      <section class="diagrams-panel">
+        <div class="diagrams-header">
+          <div class="diagram-tabs" id="diagram-tabs">
+            <button class="diag-tab active" data-diag="primary" id="diag-tab-1">Shear &amp; Moment Diagrams</button>
+            <button class="diag-tab" data-diag="secondary" id="diag-tab-2">Deflection &amp; Section Stress</button>
+            <button class="diag-tab" data-diag="modal" id="diag-tab-3">Natural Frequency Spectrum</button>
+          </div>
+          <div class="reactions-summary" id="reactions-summary"></div>
+        </div>
+        <div class="diagrams-canvas-wrap">
+          <canvas id="diagram-canvas"></canvas>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- SCRIPTS (Standard tags for 100% offline file:// compatibility) -->
+  <script src="js/units.js"></script>
+  <script src="js/materials.js"></script>
+  <script src="js/solvers/beamSolver.js"></script>
+  <script src="js/solvers/plateSolver.js"></script>
+  <script src="js/solvers/trussSolver.js"></script>
+  <script src="js/renderer3d.js"></script>
+  <script src="js/diagrams.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
