@@ -395,48 +395,57 @@ window.StructSim.Renderer = (function () {
 
       // Applied loads & Reactions (Static mode)
       if (!isModal && state.display.showLabels) {
-        const loadIdx = Math.round(p.loadPosFrac * (xs.length - 1));
-        const loadX = toX(xs[loadIdx]);
-        const loadY = toY(dispArr[loadIdx]) - pxH / 2;
-
-        if (Math.abs(p.P) > 1) {
-          const dir = p.P >= 0 ? 1 : -1;
-          drawArrow2D(ctx, loadX, loadY - 54 * dir, loadX, loadY - 3 * dir, '#f97316', 2.6, 10);
-          ctx.fillStyle = '#fdba74';
-          ctx.font = 'bold 12px Consolas, monospace';
-          ctx.textAlign = 'center';
-          ctx.fillText('P = ' + U.format('force', p.P), loadX, loadY - 62 * dir);
-        }
-
+        // Uniformly distributed load w
         if (Math.abs(p.q) > 1) {
           const numArr = 9;
+          const dir = p.q >= 0 ? 1 : -1;
           ctx.strokeStyle = '#fbbf24';
           ctx.lineWidth = 1.6;
-          const topBarY = baseY - pxH / 2 - 38;
+          const topBarY = baseY - (pxH / 2 + 34) * dir;
           ctx.beginPath(); ctx.moveTo(toX(0), topBarY); ctx.lineTo(toX(L), topBarY); ctx.stroke();
           for (let k = 0; k <= numArr; k++) {
             const idx = Math.round((k / numArr) * (xs.length - 1));
             const ax = toX(xs[idx]);
-            const ay = toY(dispArr[idx]) - pxH / 2;
-            drawArrow2D(ctx, ax, topBarY, ax, ay - 3, '#fbbf24', 1.5, 7);
+            const ay = toY(dispArr[idx]) - (pxH / 2) * dir;
+            drawArrow2D(ctx, ax, topBarY, ax, ay - 3 * dir, '#fbbf24', 1.5, 7);
           }
           ctx.fillStyle = '#fde68a';
           ctx.font = 'bold 11.5px Consolas, monospace';
           ctx.textAlign = 'left';
-          ctx.fillText('w = ' + U.format('distLoad', p.q), toX(0) + 6, topBarY - 8);
+          ctx.fillText('w = ' + U.format('distLoad', p.q), toX(0) + 6, topBarY - 8 * dir);
         }
 
+        // 1..n Point Loads
+        const pLoads = Array.isArray(p.pointLoads) ? p.pointLoads : [];
+        pLoads.forEach((ld, k) => {
+          if (Math.abs(ld.P) <= 1) return;
+          const loadIdx = Math.round(clamp(ld.posFrac, 0, 1) * (xs.length - 1));
+          const loadX = toX(xs[loadIdx]);
+          const dir = ld.P >= 0 ? 1 : -1;
+          const loadY = toY(dispArr[loadIdx]) - (pxH / 2) * dir;
+          const stagger = (k % 2) * 16;
+          const arrowLen = 54 + stagger;
+          drawArrow2D(ctx, loadX, loadY - arrowLen * dir, loadX, loadY - 3 * dir, '#f97316', 2.6, 10);
+          ctx.fillStyle = '#fdba74';
+          ctx.font = 'bold 11.5px Consolas, monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(`P${k + 1}=${U.format('force', ld.P, 1)}`, loadX, loadY - (arrowLen + 7) * dir);
+        });
+
+        // Applied Moment M0
         if (Math.abs(p.M0) > 1) {
+          const mIdx = Math.round(clamp(p.momentPosFrac ?? 0.5, 0, 1) * (xs.length - 1));
+          const mX = toX(xs[mIdx]);
           ctx.save();
           ctx.strokeStyle = '#c084fc';
           ctx.lineWidth = 2.2;
           ctx.beginPath();
-          ctx.arc(loadX, toY(dispArr[loadIdx]), 22, -Math.PI * 0.7, Math.PI * 0.4);
+          ctx.arc(mX, toY(dispArr[mIdx]), 22, -Math.PI * 0.7, Math.PI * 0.4);
           ctx.stroke();
           ctx.fillStyle = '#e9d5ff';
           ctx.font = 'bold 11.5px Consolas, monospace';
           ctx.textAlign = 'center';
-          ctx.fillText('M₀ = ' + U.format('moment', p.M0), loadX, toY(dispArr[loadIdx]) + 38);
+          ctx.fillText('M₀ = ' + U.format('moment', p.M0), mX, toY(dispArr[mIdx]) + 38);
           ctx.restore();
         }
 
@@ -606,24 +615,28 @@ window.StructSim.Renderer = (function () {
 
     // 3D Load Arrows (Static Mode)
     if (!isModal && state.display.showLabels) {
-      const loadIdx = Math.round(p.loadPosFrac * (xs.length - 1));
-      if (Math.abs(p.P) > 1) {
-        const ptTip = project({ x: xs[loadIdx], y: dispArr[loadIdx] + halfH, z: 0 });
-        const ptTop = project({ x: xs[loadIdx], y: dispArr[loadIdx] + halfH + L * 0.16, z: 0 });
-        drawArrow2D(ctx, ptTop.sx, ptTop.sy, ptTip.sx, ptTip.sy, '#f97316', 2.6, 10);
-        ctx.fillStyle = '#fdba74';
-        ctx.font = 'bold 12px Consolas, monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText('P = ' + U.format('force', p.P), ptTop.sx, ptTop.sy - 8);
-      }
       if (Math.abs(p.q) > 1) {
+        const dir = p.q >= 0 ? 1 : -1;
         for (let k = 0; k <= 6; k++) {
           const idx = Math.round((k / 6) * (xs.length - 1));
-          const ptTip = project({ x: xs[idx], y: dispArr[idx] + halfH, z: 0 });
-          const ptTop = project({ x: xs[idx], y: dispArr[idx] + halfH + L * 0.10, z: 0 });
+          const ptTip = project({ x: xs[idx], y: dispArr[idx] + halfH * dir, z: 0 });
+          const ptTop = project({ x: xs[idx], y: dispArr[idx] + (halfH + L * 0.10) * dir, z: 0 });
           drawArrow2D(ctx, ptTop.sx, ptTop.sy, ptTip.sx, ptTip.sy, '#fbbf24', 1.6, 7);
         }
       }
+      const pLoads = Array.isArray(p.pointLoads) ? p.pointLoads : [];
+      pLoads.forEach((ld, k) => {
+        if (Math.abs(ld.P) <= 1) return;
+        const loadIdx = Math.round(clamp(ld.posFrac, 0, 1) * (xs.length - 1));
+        const dir = ld.P >= 0 ? 1 : -1;
+        const ptTip = project({ x: xs[loadIdx], y: dispArr[loadIdx] + halfH * dir, z: 0 });
+        const ptTop = project({ x: xs[loadIdx], y: dispArr[loadIdx] + (halfH + L * (0.16 + (k % 2) * 0.04)) * dir, z: 0 });
+        drawArrow2D(ctx, ptTop.sx, ptTop.sy, ptTip.sx, ptTip.sy, '#f97316', 2.6, 10);
+        ctx.fillStyle = '#fdba74';
+        ctx.font = 'bold 11.5px Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(`P${k + 1}=${U.format('force', ld.P, 1)}`, ptTop.sx, ptTop.sy - 8 * dir);
+      });
     }
 
     drawAxesGizmo(ctx, w, h);
@@ -698,15 +711,27 @@ window.StructSim.Renderer = (function () {
       ctx.lineWidth = p.bc === 'cccc' ? 4 : 2.5;
       ctx.strokeRect(ox, oy, rectW, rectH);
 
-      // Center marker + dimensions
+      // Point load markers + dimensions (2D Plate)
       if (state.display.showLabels) {
-        const cx = ox + rectW / 2, cy = oy + rectH / 2;
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.moveTo(cx - 8, cy); ctx.lineTo(cx + 8, cy);
-        ctx.moveTo(cx, cy - 8); ctx.lineTo(cx, cy + 8);
-        ctx.stroke();
+        const pLoads = (!isModal && Array.isArray(p.pointLoads)) ? p.pointLoads : [];
+        pLoads.forEach((ld, k) => {
+          if (Math.abs(ld.P) <= 1) return;
+          const lx = ox + clamp(ld.xFrac, 0.05, 0.95) * rectW;
+          const ly = oy + clamp(ld.yFrac, 0.05, 0.95) * rectH;
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(lx, ly, 7, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(249, 115, 22, 0.9)';
+          ctx.fill();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 11px Consolas, monospace';
+          ctx.textAlign = 'left';
+          ctx.fillText(`P${k + 1}=${U.format('force', ld.P, 1)}`, lx + 10, ly + 4);
+          ctx.restore();
+        });
 
         ctx.fillStyle = '#e2e8f0';
         ctx.font = '12px Consolas, monospace';
@@ -790,28 +815,35 @@ window.StructSim.Renderer = (function () {
       ctx.stroke();
     }
 
-    // 3D Load arrows on plate (Static mode)
+    // 3D Load arrows on plate (Static mode: UDL pressure + 1..n point loads)
     if (!isModal && state.display.showLabels) {
-      if (p.loadType === 'point') {
-        const ci = Math.round(nx / 2), cj = Math.round(ny / 2);
-        const ptTip = project({ x: a / 2, y: gridW[cj][ci], z: b / 2 });
-        const ptTop = project({ x: a / 2, y: gridW[cj][ci] + refSpan * 0.22, z: b / 2 });
-        drawArrow2D(ctx, ptTop.sx, ptTop.sy, ptTip.sx, ptTip.sy, '#f97316', 2.6, 10);
-        ctx.fillStyle = '#fdba74';
-        ctx.font = 'bold 12px Consolas, monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText('P = ' + U.format('force', p.P), ptTop.sx, ptTop.sy - 8);
-      } else {
+      if (Math.abs(p.q) > 1) {
+        const dir = p.q >= 0 ? 1 : -1;
         for (let jj = 1; jj <= 3; jj++) {
           for (let ii = 1; ii <= 3; ii++) {
             const gx = (ii / 4) * a, gz = (jj / 4) * b;
             const gi = Math.round((ii / 4) * nx), gj = Math.round((jj / 4) * ny);
             const ptTip = project({ x: gx, y: gridW[gj][gi], z: gz });
-            const ptTop = project({ x: gx, y: gridW[gj][gi] + refSpan * 0.13, z: gz });
-            drawArrow2D(ctx, ptTop.sx, ptTop.sy, ptTip.sx, ptTip.sy, '#fbbf24', 1.6, 7);
+            const ptTop = project({ x: gx, y: gridW[gj][gi] + refSpan * 0.12 * dir, z: gz });
+            drawArrow2D(ctx, ptTop.sx, ptTop.sy, ptTip.sx, ptTip.sy, '#fbbf24', 1.5, 6);
           }
         }
       }
+      const pLoads = Array.isArray(p.pointLoads) ? p.pointLoads : [];
+      pLoads.forEach((ld, k) => {
+        if (Math.abs(ld.P) <= 1) return;
+        const xf = clamp(ld.xFrac, 0.05, 0.95);
+        const yf = clamp(ld.yFrac, 0.05, 0.95);
+        const gi = Math.round(xf * nx), gj = Math.round(yf * ny);
+        const dir = ld.P >= 0 ? 1 : -1;
+        const ptTip = project({ x: xf * a, y: gridW[gj][gi], z: yf * b });
+        const ptTop = project({ x: xf * a, y: gridW[gj][gi] + refSpan * 0.22 * dir, z: yf * b });
+        drawArrow2D(ctx, ptTop.sx, ptTop.sy, ptTip.sx, ptTip.sy, '#f97316', 2.6, 10);
+        ctx.fillStyle = '#fdba74';
+        ctx.font = 'bold 11.5px Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(`P${k + 1}=${U.format('force', ld.P, 1)}`, ptTop.sx, ptTop.sy - 8 * dir);
+      });
     }
 
     drawAxesGizmo(ctx, w, h);

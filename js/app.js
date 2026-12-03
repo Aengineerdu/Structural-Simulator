@@ -27,19 +27,22 @@
       b: 0.15,                 // m
       h: 0.30,                 // m
       t: 0.015,                // m (flange/web or wall thickness)
-      P: 25000,                // N (25 kN)
-      loadPosFrac: 0.5,        // 0..1
-      q: 5000,                 // N/m (5 kN/m)
-      M0: 0                    // N*m
+      pointLoads: [
+        { P: 25000, posFrac: 0.5 }
+      ],
+      q: 5000,                 // N/m (5 kN/m UDL)
+      M0: 0,                   // N*m
+      momentPosFrac: 0.5
     },
     plate: {
       bc: 'ssss',              // 'ssss' | 'cccc'
       a: 2.4,                  // m
       b: 1.8,                  // m
       t: 0.016,                // m (16 mm)
-      loadType: 'uniform',     // 'uniform' | 'point'
-      q: 12000,                // Pa (12 kPa)
-      P: 15000                 // N (15 kN)
+      q: 12000,                // Pa (12 kPa UDL pressure)
+      pointLoads: [
+        { P: 0, xFrac: 0.5, yFrac: 0.5 }
+      ]
     },
     truss: {
       topology: 'space3d',     // 'pratt' | 'warren' | 'space3d'
@@ -49,8 +52,10 @@
       bays: 5,
       memberDia: 0.08,         // m (80 mm)
       memberThick: 0.008,      // m (8 mm)
-      loadPattern: 'uniform',  // 'uniform' | 'center'
-      loadP: 80000             // N (80 kN total)
+      udl: 4000,               // N/m (4 kN/m UDL along span)
+      pointLoads: [
+        { P: 40000, posFrac: 0.5 }
+      ]
     }
   };
 
@@ -131,6 +136,78 @@
 
     group.appendChild(header);
     group.appendChild(input);
+    return group;
+  }
+
+  // Slider paired with a direct numeric input box (in current SI/US units) for exact load magnitudes & positions
+  function makeNumericSlider(labelText, minSI, maxSI, stepSI, valueSI, unitQty, onChange, opts = {}) {
+    const group = document.createElement('div');
+    group.className = 'slider-group';
+
+    const header = document.createElement('div');
+    header.className = 'slider-header';
+    const lbl = document.createElement('label');
+    lbl.textContent = labelText;
+
+    const numWrap = document.createElement('div');
+    numWrap.className = 'num-input-wrap';
+
+    const numInput = document.createElement('input');
+    numInput.type = 'number';
+    numInput.className = 'num-input-inline';
+    numInput.step = 'any';
+
+    const unitSpan = document.createElement('span');
+    unitSpan.className = 'num-unit';
+
+    const isSpanCoord = Boolean(opts.spanSI);
+    const displayUnit = isSpanCoord ? U.label('length') : U.label(unitQty);
+    unitSpan.textContent = displayUnit;
+
+    const toDisplay = siVal => {
+      if (isSpanCoord) return Number(U.fromSI('length', siVal * opts.spanSI).toFixed(2));
+      const def = U.getDef(unitQty);
+      return Number(def.fromSI(siVal).toFixed(Math.min(2, def.decimals)));
+    };
+    const fromDisplay = dispVal => {
+      if (isSpanCoord) {
+        const lenSI = U.toSI('length', dispVal);
+        return Math.max(minSI, Math.min(maxSI, lenSI / opts.spanSI));
+      }
+      return U.toSI(unitQty, dispVal);
+    };
+
+    numInput.value = toDisplay(valueSI);
+    numWrap.appendChild(numInput);
+    numWrap.appendChild(unitSpan);
+    header.appendChild(lbl);
+    header.appendChild(numWrap);
+
+    const slider = document.createElement('input');
+    slider.type = 'range';
+    slider.min = minSI;
+    slider.max = maxSI;
+    slider.step = stepSI;
+    slider.value = Math.max(minSI, Math.min(maxSI, valueSI));
+
+    slider.addEventListener('input', () => {
+      const v = parseFloat(slider.value);
+      numInput.value = toDisplay(v);
+      onChange(v);
+      solveCurrent();
+    });
+
+    numInput.addEventListener('input', () => {
+      const parsed = parseFloat(numInput.value);
+      if (!Number.isFinite(parsed)) return;
+      const siVal = fromDisplay(parsed);
+      slider.value = Math.max(minSI, Math.min(maxSI, siVal));
+      onChange(siVal);
+      solveCurrent();
+    });
+
+    group.appendChild(header);
+    group.appendChild(slider);
     return group;
   }
 
@@ -270,28 +347,128 @@
 
     // 2. Loading Controls (Static) OR Modal Controls (Dynamic)
     if (state.mode === 'static') {
-      loadingTitleEl.textContent = 'Applied Static Loading';
-      if (state.structure === 'simply-supported' || state.structure === 'fixed-end') {
-        loadingControls.appendChild(makeSlider('Point Load P', 0, 120000, 1000, state.beam.P, 'force', v => { state.beam.P = v; }));
-        loadingControls.appendChild(makeSlider('Point Load Position x/L', 0.05, 1.0, 0.05, state.beam.loadPosFrac, null, v => { state.beam.loadPosFrac = v; }, v => `${Math.round(v * 100)}%`));
-        loadingControls.appendChild(makeSlider('Distributed Load w', 0, 40000, 500, state.beam.q, 'distLoad', v => { state.beam.q = v; }));
-        loadingControls.appendChild(makeSlider('Applied Moment M₀', -50000, 50000, 1000, state.beam.M0, 'moment', v => { state.beam.M0 = v; }));
-      } else if (state.structure === 'plate') {
-        loadingControls.appendChild(makeSelect('Load Distribution', [
-          { value: 'uniform', label: 'Uniform Surface Pressure q' },
-          { value: 'point', label: 'Central Point Load P' }
-        ], state.plate.loadType, v => { state.plate.loadType = v; }));
-        if (state.plate.loadType === 'uniform') {
-          loadingControls.appendChild(makeSlider('Surface Pressure q', 500, 60000, 500, state.plate.q, 'pressure', v => { state.plate.q = v; }));
-        } else {
-          loadingControls.appendChild(makeSlider('Central Point Load P', 500, 80000, 500, state.plate.P, 'force', v => { state.plate.P = v; }));
+      loadingTitleEl.textContent = 'Variable Loading (UDL + 1..n Point Loads)';
+
+      // Helper to render the 1..n Point Loads manager
+      const renderPointLoadsManager = (loadsArr, opts) => {
+        const head = document.createElement('div');
+        head.className = 'load-section-head';
+        const title = document.createElement('span');
+        title.textContent = `Point Loads (${loadsArr.length})`;
+        const addBtn = document.createElement('button');
+        addBtn.className = 'btn-add-load';
+        addBtn.textContent = '+ Add Load';
+        addBtn.addEventListener('click', () => {
+          loadsArr.push(opts.createDefault(loadsArr.length));
+          rebuildSidebar();
+          solveCurrent();
+        });
+        head.appendChild(title);
+        head.appendChild(addBtn);
+        loadingControls.appendChild(head);
+
+        if (loadsArr.length === 0) {
+          const hint = document.createElement('div');
+          hint.className = 'empty-loads-hint';
+          hint.textContent = 'No point loads active. Click "+ Add Load" to place one.';
+          loadingControls.appendChild(hint);
+          return;
         }
+
+        loadsArr.forEach((ld, idx) => {
+          const card = document.createElement('div');
+          card.className = 'point-load-card';
+
+          const cardHead = document.createElement('div');
+          cardHead.className = 'point-load-card-head';
+          const tag = document.createElement('span');
+          tag.className = 'point-load-tag';
+          tag.textContent = `Point Load P${idx + 1}`;
+          const remBtn = document.createElement('button');
+          remBtn.className = 'btn-remove-load';
+          remBtn.title = `Remove P${idx + 1}`;
+          remBtn.textContent = '×';
+          remBtn.addEventListener('click', () => {
+            loadsArr.splice(idx, 1);
+            rebuildSidebar();
+            solveCurrent();
+          });
+          cardHead.appendChild(tag);
+          cardHead.appendChild(remBtn);
+          card.appendChild(cardHead);
+
+          card.appendChild(makeNumericSlider('Magnitude P', opts.minP, opts.maxP, opts.stepP, ld.P, 'force', v => { ld.P = v; }));
+          if (opts.is2D) {
+            card.appendChild(makeNumericSlider(
+              'Position x',
+              0.05, 0.95, 0.05, ld.xFrac, 'length',
+              v => { ld.xFrac = v; },
+              { spanSI: opts.spanX }
+            ));
+            card.appendChild(makeNumericSlider(
+              'Position y',
+              0.05, 0.95, 0.05, ld.yFrac, 'length',
+              v => { ld.yFrac = v; },
+              { spanSI: opts.spanY }
+            ));
+          } else {
+            card.appendChild(makeNumericSlider(
+              'Location x',
+              opts.minPos, opts.maxPos, 0.05, ld.posFrac, 'length',
+              v => { ld.posFrac = v; },
+              { spanSI: opts.spanX }
+            ));
+          }
+          loadingControls.appendChild(card);
+        });
+      };
+
+      if (state.structure === 'simply-supported' || state.structure === 'fixed-end') {
+        loadingControls.appendChild(makeNumericSlider('Uniform Distributed Load w', 0, 40000, 500, state.beam.q, 'distLoad', v => { state.beam.q = v; }));
+        loadingControls.appendChild(makeNumericSlider('Applied Moment M₀', -50000, 50000, 1000, state.beam.M0, 'moment', v => { state.beam.M0 = v; }));
+        renderPointLoadsManager(state.beam.pointLoads, {
+          minP: -100000,
+          maxP: 120000,
+          stepP: 1000,
+          minPos: 0.05,
+          maxPos: 1.0,
+          spanX: state.beam.L,
+          is2D: false,
+          createDefault: n => ({
+            P: 20000,
+            posFrac: Math.min(0.95, Math.max(0.1, ((n + 1) / (n + 2))))
+          })
+        });
+      } else if (state.structure === 'plate') {
+        loadingControls.appendChild(makeNumericSlider('Uniform Pressure q (UDL)', 0, 60000, 500, state.plate.q, 'pressure', v => { state.plate.q = v; }));
+        renderPointLoadsManager(state.plate.pointLoads, {
+          minP: -60000,
+          maxP: 80000,
+          stepP: 500,
+          spanX: state.plate.a,
+          spanY: state.plate.b,
+          is2D: true,
+          createDefault: n => ({
+            P: 12000,
+            xFrac: [0.5, 0.25, 0.75, 0.35, 0.65][n % 5],
+            yFrac: [0.5, 0.35, 0.65, 0.7, 0.3][n % 5]
+          })
+        });
       } else if (state.structure === 'truss') {
-        loadingControls.appendChild(makeSelect('Load Pattern', [
-          { value: 'uniform', label: 'Uniform Panel Loads' },
-          { value: 'center', label: 'Midspan Point Load' }
-        ], state.truss.loadPattern, v => { state.truss.loadPattern = v; }));
-        loadingControls.appendChild(makeSlider('Total Applied Load P', 5000, 300000, 5000, state.truss.loadP, 'force', v => { state.truss.loadP = v; }));
+        loadingControls.appendChild(makeNumericSlider('Uniform Distributed Load w', 0, 25000, 500, state.truss.udl, 'distLoad', v => { state.truss.udl = v; }));
+        renderPointLoadsManager(state.truss.pointLoads, {
+          minP: -150000,
+          maxP: 200000,
+          stepP: 2000,
+          minPos: 0.1,
+          maxPos: 0.9,
+          spanX: state.truss.span,
+          is2D: false,
+          createDefault: n => ({
+            P: 30000,
+            posFrac: Math.min(0.85, Math.max(0.15, ((n + 1) / (n + 2))))
+          })
+        });
       }
     } else {
       loadingTitleEl.textContent = 'Dynamic Modal Analysis';

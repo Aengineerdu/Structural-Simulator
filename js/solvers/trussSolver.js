@@ -286,25 +286,34 @@ window.StructSim.TrussSolver = (function () {
       if (!fixedDof[d]) freeDofs.push(d);
     }
 
-    // Build load vector F (downward vertical loads in -Y)
+    // Build load vector F (downward vertical loads in -Y): superpose UDL + 1..n point loads
     const F = new Array(totalDof).fill(0);
-    const totalP = params.loadP;
-    if (params.loadPattern === 'center') {
-      // Apply totalP to the bottom node(s) closest to midspan
-      const midX = params.span / 2;
-      let bestDist = Infinity;
+
+    // 1. Uniformly distributed load w (N/m) along the truss span, tributary to interior bottom panel nodes
+    const udl = params.udl || 0;
+    if (Math.abs(udl) > 1e-6 && loadNodes.length > 0) {
+      const totalUDL = udl * params.span;
+      const pEach = totalUDL / loadNodes.length;
       loadNodes.forEach(idx => {
-        bestDist = Math.min(bestDist, Math.abs(nodes[idx].x - midX));
-      });
-      const centerNodes = loadNodes.filter(idx => Math.abs(nodes[idx].x - midX) <= bestDist + 1e-6);
-      const pEach = centerNodes.length > 0 ? totalP / centerNodes.length : 0;
-      centerNodes.forEach(idx => {
         F[idx * dofPerNode + 1] -= pEach;
       });
-    } else {
-      // Uniformly distributed nodal loads across interior bottom panel points
-      const pEach = loadNodes.length > 0 ? totalP / loadNodes.length : 0;
+    }
+
+    // 2. Superpose 1..n point loads at specified x/L locations (snapped to nearest interior bottom chord node(s))
+    const pointLoads = Array.isArray(params.pointLoads)
+      ? params.pointLoads
+      : (params.loadP ? [{ P: params.loadP, posFrac: 0.5 }] : []);
+
+    for (const ld of pointLoads) {
+      if (!ld.P || loadNodes.length === 0) continue;
+      const targetX = ld.posFrac * params.span;
+      let bestDist = Infinity;
       loadNodes.forEach(idx => {
+        bestDist = Math.min(bestDist, Math.abs(nodes[idx].x - targetX));
+      });
+      const nearNodes = loadNodes.filter(idx => Math.abs(nodes[idx].x - targetX) <= bestDist + 1e-5);
+      const pEach = nearNodes.length > 0 ? ld.P / nearNodes.length : 0;
+      nearNodes.forEach(idx => {
         F[idx * dofPerNode + 1] -= pEach;
       });
     }

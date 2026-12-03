@@ -1,4 +1,4 @@
-// Euler-Bernoulli Beam Solver (Static Superposition + Exact Analytical Modal Analysis)
+// Euler-Bernoulli Beam Solver (Multi-Point Load + UDL + Moment Superposition & Exact Modal Analysis)
 window.StructSim = window.StructSim || {};
 
 window.StructSim.BeamSolver = (function () {
@@ -9,7 +9,6 @@ window.StructSim.BeamSolver = (function () {
       const hw = h - 2 * tf;
       const A = 2 * b * tf + hw * tw;
       const I = (b * Math.pow(h, 3) - (b - tw) * Math.pow(hw, 3)) / 12;
-      // First moment of area Q at neutral axis
       const Q = b * tf * (h / 2 - tf / 2) + tw * (hw / 2) * (hw / 4);
       return { A, I, c: h / 2, Q, bWeb: tw, tf, tw };
     }
@@ -22,7 +21,6 @@ window.StructSim.BeamSolver = (function () {
       const Q = (b * h * h) / 8 - (bi * hi * hi) / 8;
       return { A, I, c: h / 2, Q, bWeb: 2 * tw, tw };
     }
-    // Solid rectangular cross-section
     const A = b * h;
     const I = (b * Math.pow(h, 3)) / 12;
     const Q = (b * h * h) / 8;
@@ -35,57 +33,72 @@ window.StructSim.BeamSolver = (function () {
       L,           // m
       b, h, t,     // m
       sectionType, // 'rect' | 'ibeam' | 'box'
-      P,           // N (downward positive)
-      loadPosFrac, // 0..1
+      pointLoads,  // Array of { P (N, downward +), posFrac (0..1) }
       q,           // N/m (downward positive UDL)
-      M0           // N*m (counter-clockwise positive applied moment at loadPosFrac)
+      M0,          // N*m (optional applied moment)
+      momentPosFrac = 0.5
     } = params;
+
+    // Backwards-compatible fallback if single P is passed
+    const loads = Array.isArray(pointLoads)
+      ? pointLoads
+      : (params.P ? [{ P: params.P, posFrac: params.loadPosFrac ?? 0.5 }] : []);
 
     const sec = computeSection(sectionType, b, h, t);
     const EI = material.E * sec.I;
-    const maxA = bc === 'cantilever' ? L : 0.99 * L;
-    const a = Math.max(0.01 * L, Math.min(maxA, loadPosFrac * L));
-    const bSpan = L - a;
+    const maxA = bc === 'cantilever' ? L : 0.995 * L;
 
-    // Reactions: RA, RB (upward positive), MA, MB (internal sagging moment at ends)
+    const normLoads = loads.map(ld => {
+      const a = Math.max(0.005 * L, Math.min(maxA, ld.posFrac * L));
+      return { P: ld.P || 0, a, bSpan: L - a };
+    });
+    const aM = Math.max(0.005 * L, Math.min(maxA, momentPosFrac * L));
+    const bM = L - aM;
+
+    // Reactions: RA, RB (upward +), MA, MB (internal sagging moment at ends)
     let RA = 0, RB = 0, MA = 0, MB = 0;
 
     if (bc === 'simply-supported') {
-      // Point load P
-      RA += (P * bSpan) / L;
-      RB += (P * a) / L;
-      // UDL q
+      for (const ld of normLoads) {
+        RA += (ld.P * ld.bSpan) / L;
+        RB += (ld.P * ld.a) / L;
+      }
       RA += (q * L) / 2;
       RB += (q * L) / 2;
-      // Applied CCW moment M0 at x = a
-      RA += M0 / L;
-      RB -= M0 / L;
+      RA += (M0 || 0) / L;
+      RB -= (M0 || 0) / L;
     } else if (bc === 'cantilever') {
-      RA = P + q * L;
-      MA = -(P * a + (q * L * L) / 2 + M0);
+      for (const ld of normLoads) {
+        RA += ld.P;
+        MA -= ld.P * ld.a;
+      }
+      RA += q * L;
+      MA -= (q * L * L) / 2 + (M0 || 0);
       RB = 0;
       MB = 0;
     } else {
       // fixed-fixed
-      // Point load P
-      RA += (P * bSpan * bSpan * (3 * a + bSpan)) / Math.pow(L, 3);
-      RB += (P * a * a * (a + 3 * bSpan)) / Math.pow(L, 3);
-      MA += -(P * a * bSpan * bSpan) / (L * L);
-      MB += -(P * a * a * bSpan) / (L * L);
-      // UDL q
+      for (const ld of normLoads) {
+        const { P, a, bSpan } = ld;
+        RA += (P * bSpan * bSpan * (3 * a + bSpan)) / Math.pow(L, 3);
+        RB += (P * a * a * (a + 3 * bSpan)) / Math.pow(L, 3);
+        MA += -(P * a * bSpan * bSpan) / (L * L);
+        MB += -(P * a * a * bSpan) / (L * L);
+      }
       RA += (q * L) / 2;
       RB += (q * L) / 2;
       MA += -(q * L * L) / 12;
       MB += -(q * L * L) / 12;
-      // Applied moment M0 at x = a
-      const raM = (6 * M0 * a * bSpan) / Math.pow(L, 3);
-      RA += raM;
-      RB -= raM;
-      MA += (M0 * bSpan * (bSpan - 2 * a)) / (L * L);
-      MB += (M0 * a * (a - 2 * bSpan)) / (L * L);
+      if (M0) {
+        const raM = (6 * M0 * aM * bM) / Math.pow(L, 3);
+        RA += raM;
+        RB -= raM;
+        MA += (M0 * bM * (bM - 2 * aM)) / (L * L);
+        MB += (M0 * aM * (aM - 2 * bM)) / (L * L);
+      }
     }
 
-    const N = 120;
+    const N = 160;
     const xs = [];
     const w = [];
     const V = [];
@@ -106,50 +119,72 @@ window.StructSim.BeamSolver = (function () {
       xs.push(x);
 
       let vx = 0, mx = 0, wx = 0;
-      const pastA = x >= a;
-      const xmA = pastA ? x - a : 0;
+      const pastM = x >= aM;
+      const xmM = pastM ? x - aM : 0;
 
       if (bc === 'simply-supported') {
-        // Shear & Moment
-        vx = RA - q * x - (pastA ? P : 0);
-        mx = RA * x - 0.5 * q * x * x - P * xmA - (pastA ? M0 : 0);
+        vx = RA - q * x;
+        mx = RA * x - 0.5 * q * x * x - (pastM ? (M0 || 0) : 0);
 
-        // Deflection (upward positive)
         let wP = 0;
-        if (x <= a) {
-          wP = -(P * bSpan * x * (L * L - bSpan * bSpan - x * x)) / (6 * EI * L);
-        } else {
-          const lx = L - x;
-          wP = -(P * a * lx * (L * L - a * a - lx * lx)) / (6 * EI * L);
+        for (const ld of normLoads) {
+          const { P, a, bSpan } = ld;
+          if (x >= a) {
+            vx -= P;
+            mx -= P * (x - a);
+          }
+          if (x <= a) {
+            wP += -(P * bSpan * x * (L * L - bSpan * bSpan - x * x)) / (6 * EI * L);
+          } else {
+            const lx = L - x;
+            wP += -(P * a * lx * (L * L - a * a - lx * lx)) / (6 * EI * L);
+          }
         }
         const wQ = -(q * x * (L * L * L - 2 * L * x * x + x * x * x)) / (24 * EI);
-        const c1M = (M0 / (6 * L)) * (3 * bSpan * bSpan - L * L);
-        const wM = ((M0 / (6 * L)) * x * x * x - 0.5 * M0 * xmA * xmA + c1M * x) / EI;
+        const c1M = ((M0 || 0) / (6 * L)) * (3 * bM * bM - L * L);
+        const wM = (((M0 || 0) / (6 * L)) * x * x * x - 0.5 * (M0 || 0) * xmM * xmM + c1M * x) / EI;
         wx = wP + wQ + wM;
       } else if (bc === 'cantilever') {
-        vx = (x <= a ? P : 0) + q * (L - x);
-        mx = -(x <= a ? P * (a - x) : 0) - 0.5 * q * Math.pow(L - x, 2) - (x <= a ? M0 : 0);
+        vx = q * (L - x);
+        mx = -0.5 * q * Math.pow(L - x, 2) - (x <= aM ? (M0 || 0) : 0);
 
-        const wP = x <= a
-          ? -(P * x * x * (3 * a - x)) / (6 * EI)
-          : -(P * a * a * (3 * x - a)) / (6 * EI);
+        let wP = 0;
+        for (const ld of normLoads) {
+          const { P, a } = ld;
+          if (x <= a) {
+            vx += P;
+            mx -= P * (a - x);
+            wP += -(P * x * x * (3 * a - x)) / (6 * EI);
+          } else {
+            wP += -(P * a * a * (3 * x - a)) / (6 * EI);
+          }
+        }
         const wQ = -(q * x * x * (6 * L * L - 4 * L * x + x * x)) / (24 * EI);
-        const wM = x <= a
-          ? -(M0 * x * x) / (2 * EI)
-          : -(M0 * a * (2 * x - a)) / (2 * EI);
+        const wM = x <= aM
+          ? -((M0 || 0) * x * x) / (2 * EI)
+          : -((M0 || 0) * aM * (2 * x - aM)) / (2 * EI);
         wx = wP + wQ + wM;
       } else {
         // fixed-fixed
-        vx = RA - q * x - (pastA ? P : 0);
-        mx = MA + RA * x - 0.5 * q * x * x - P * xmA - (pastA ? M0 : 0);
+        vx = RA - q * x;
+        mx = MA + RA * x - 0.5 * q * x * x - (pastM ? (M0 || 0) : 0);
 
-        // Exact integration from x = 0 where w(0) = 0, w'(0) = 0
+        let wSing = 0;
+        for (const ld of normLoads) {
+          const { P, a } = ld;
+          if (x >= a) {
+            const xmA = x - a;
+            vx -= P;
+            mx -= P * xmA;
+            wSing -= (P / 6) * Math.pow(xmA, 3);
+          }
+        }
         wx = (
           0.5 * MA * x * x +
           (RA / 6) * x * x * x -
-          (q / 24) * Math.pow(x, 4) -
-          (P / 6) * Math.pow(xmA, 3) -
-          0.5 * M0 * xmA * xmA
+          (q / 24) * Math.pow(x, 4) +
+          wSing -
+          0.5 * (M0 || 0) * xmM * xmM
         ) / EI;
       }
 
@@ -205,7 +240,7 @@ window.StructSim.BeamSolver = (function () {
     };
 
     const lambdas = lambdasByBC[bc] || lambdasByBC['simply-supported'];
-    const N = 120;
+    const N = 160;
     const xs = [];
     for (let i = 0; i <= N; i++) xs.push((i / N) * L);
 
@@ -238,7 +273,6 @@ window.StructSim.BeamSolver = (function () {
           maxPhi = Math.max(maxPhi, Math.abs(val));
         }
       } else {
-        // fixed-fixed
         const sig = (Math.cosh(lam) - Math.cos(lam)) / (Math.sinh(lam) - Math.sin(lam));
         for (let i = 0; i <= N; i++) {
           const z = lam * (i / N);
